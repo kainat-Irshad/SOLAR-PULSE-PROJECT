@@ -1,0 +1,146 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SolarPulse</title>
+<style>
+:root{--bg:#f3f6fb;--card:#fff;--ink:#122044;--mute:#5b6785;--line:#dbe2f0;--side:#14214a;--sun:#f2a104;--sky:#2d6cdf;--ok:#12805c;--bad:#c0362c}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0c1330;--card:#172149;--ink:#eef1fb;--mute:#a4aecd;--line:#2c3866;--side:#080d24;--sky:#7ba6ff;--ok:#5fd3a5;--bad:#ff8d83}}
+*{box-sizing:border-box}body{margin:0;display:flex;min-height:100vh;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+nav{width:230px;flex:none;background:var(--side);color:#fff;padding:24px 14px;position:sticky;top:0;height:100vh}
+.logo{display:flex;align-items:center;gap:10px;font-size:21px;font-weight:700;margin:0 8px 28px}
+.logo i{width:30px;height:30px;border-radius:30px 30px 0 0;background:var(--sun);height:16px;border-bottom:3px solid #fff}
+nav a{display:block;color:#c5cdec;text-decoration:none;padding:11px 12px;border-radius:8px;margin-bottom:4px}
+nav a.on{background:var(--sun);color:#14214a;font-weight:600}
+main{flex:1;min-width:0;padding:28px 32px;max-width:1150px}
+section{display:none}section.on{display:block}
+h1{font-size:28px;margin:0}h2{font-size:18px;margin:28px 0 12px}.sub{color:var(--mute);margin:2px 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;overflow-x:auto}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+label{font-size:13px;color:var(--mute)}
+input,select,button{font:inherit;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+button{width:auto;cursor:pointer;font-weight:600}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--sky)}
+.hero{margin:16px 0;border-radius:18px;padding:26px 28px;color:#fff;background:linear-gradient(120deg,#14214a 45%,#2d6cdf 80%,#f2a104)}
+.hero b{display:block;font-size:52px;line-height:1.1}
+.stat b{display:block;font-size:26px}.stat span{color:var(--mute)}
+svg.chart{width:100%;min-width:600px;display:block}svg text{fill:var(--mute);font-size:11px}
+.days{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px}
+.day{flex:none;width:112px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center}
+.day b{display:block;font-size:22px}.day small{color:var(--mute);display:block}
+.bar{height:6px;border-radius:6px;background:var(--sun);margin:8px auto}
+.tool{display:block;text-decoration:none;color:var(--ink);background:var(--card);border:1px solid var(--line);border-top:5px solid var(--c);border-radius:16px;padding:24px}
+.tool:hover{border-color:var(--c)}.tool svg{width:52px;height:52px;fill:none;stroke:var(--c);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tool b{display:block;font-size:22px;margin:10px 0 2px}.tool span{color:var(--mute)}.tool em{display:block;margin-top:14px;color:var(--sky);font-style:normal;font-weight:600}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+.flow{list-style:none;padding:0;counter-reset:s}.flow li{counter-increment:s;position:relative;padding:0 0 18px 52px}
+.flow li::before{content:counter(s);position:absolute;left:0;width:34px;height:34px;border-radius:34px;background:var(--sun);color:#14214a;font-weight:700;display:grid;place-items:center}
+.flow li:not(:last-child)::after{content:"";position:absolute;left:16px;top:36px;bottom:2px;border-left:2px dashed var(--line)}
+@media(max-width:760px){body{display:block}nav{width:auto;height:auto;position:static;display:flex;flex-wrap:wrap;gap:4px;padding:12px}.logo{width:100%;margin:0 0 8px}main{padding:18px 14px}.hero b{font-size:38px}}
+</style></head><body>
+<nav><div class="logo"><i></i>SolarPulse</div><a href="#home">Forecast</a><a href="#system">System and tools</a><a href="#data">Data and model</a><a href="#how">How it works</a></nav>
+<main>
+<section id="home">
+<h1>Solar forecast</h1><p class="sub">How much power your panels are likely to make. Times are Pakistan time.</p>
+<div class="card grid">
+<label>City<select id="city"></select></label>
+<label>Days (1–30)<input id="days" type="number" min="1" max="30" value="10"></label>
+<label>System size, kW<input id="capacity_kw" type="number" min="0.1" step="0.5" value="5"></label>
+<label>Dust loss, %<input id="dust_pct" type="number" min="0" max="90" value="3"></label>
+<label>Shadow loss, %<input id="shadow_pct" type="number" min="0" max="90" value="0"></label>
+<label>Wiring loss, %<input id="wiring_pct" type="number" min="0" max="90" value="2"></label>
+</div>
+<div class="hero"><span id="heroLabel">Loading forecast…</span><b id="total">–</b><span id="sources"></span></div>
+<div class="grid" id="stats"></div>
+<h2>Hourly power</h2><div class="card"><svg class="chart" id="chart" viewBox="0 0 900 260" role="img" aria-label="Forecast power in kW"></svg></div>
+<h2>Day by day</h2><div class="days" id="daily"></div>
+</section>
+
+<section id="system">
+<h1>System and tools</h1><p class="sub">Live health of every part, and one click to each tool.</p>
+<div class="grid" id="tools">
+<a class="tool" data-port="3000" style="--c:#f2a104"><svg viewBox="0 0 24 24"><path d="M3 3v18h18M7 15l4-5 3 3 5-7"/></svg><b>Grafana</b><span>Dashboards for queue, workers and speed</span><em>Open Grafana</em></a>
+<a class="tool" data-port="9090" data-path="/targets" style="--c:#e4572e"><svg viewBox="0 0 24 24"><path d="M12 3c1 4 6 5 6 10a6 6 0 01-12 0c0-3 2-4 2-6 2 1 2 3 2 3s3-2 2-7zM8 21h8"/></svg><b>Prometheus</b><span>Collects numbers from every service</span><em>Open targets</em></a>
+<a class="tool" data-port="15672" style="--c:#12a37f"><svg viewBox="0 0 24 24"><path d="M4 21V10h4V3h3v7h2V3h3v7h4v11zM15 15h1"/></svg><b>RabbitMQ</b><span>The queue that feeds the workers</span><em>Open queues</em></a>
+<a class="tool" data-port="8080" data-path="/docs" style="--c:#2d6cdf"><svg viewBox="0 0 24 24"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6M14 4l-4 16"/></svg><b>API</b><span>Try every endpoint yourself</span><em>Open API page</em></a>
+</div>
+<h2>Is everything working?</h2><div class="grid" id="status"></div><p><button id="check">Check again</button></p>
+</section>
+
+<section id="data">
+<h1>Data and model</h1><p class="sub">What is stored, how power is calculated, and how good the model is.</p>
+<div class="grid" id="modelStats"></div><p id="verdict" class="sub"></p>
+<h2>Stored readings by city</h2><div class="card"><table id="cityTable"></table></div>
+<h2>Last 24 readings for the selected city</h2><div class="card"><table id="history"></table></div>
+<h2>Power formula</h2><div class="card" id="formula">Loading…</div>
+</section>
+
+<section id="how">
+<h1>How it works</h1><p class="sub">The path of one batch of weather data.</p>
+<div class="card"><ol class="flow">
+<li><b>Ingestor</b><br>Reads weather data and sends it in batches.</li>
+<li><b>RabbitMQ</b><br>Holds each batch safely until a worker is free.</li>
+<li><b>Workers</b><br>Check the rows, calculate power and save the result.</li>
+<li><b>PostgreSQL</b><br>Stores good readings and keeps bad rows apart.</li>
+<li><b>API and this app</b><br>Turn stored data and forecasts into what you see.</li>
+<li><b>Prometheus and Grafana</b><br>Watch the queue, the workers and the speed.</li>
+</ol></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id),ids=['capacity_kw','dust_pct','shadow_pct','wiring_pct'];
+const pkt=(t,o)=>new Date(t).toLocaleString('en-GB',{timeZone:'Asia/Karachi',...o});
+const NAMES={open_meteo:'Open-Meteo',ml_model:'Trained model',seasonal_average:'Past average'};
+async function api(u){const r=await fetch(u),j=await r.json();if(!r.ok)throw Error(typeof j.detail==='string'?j.detail:'check the numbers you entered');return j}
+const query=()=>ids.map(i=>i+'='+encodeURIComponent($(i).value)).join('&');
+const stat=(v,l)=>`<div class="card stat"><b>${v}</b><span>${l}</span></div>`;
+const table=(head,rows)=>'<tr>'+head.map(h=>`<th>${h}</th>`).join('')+'</tr>'+rows.map(r=>'<tr>'+r.map(c=>`<td>${c??'–'}</td>`).join('')+'</tr>').join('');
+let latest=0;
+async function forecast(){
+ const n=++latest;
+ try{
+  const d=await api(`/forecast/${$('city').value}?days=${$('days').value}&${query()}`);
+  if(n!==latest)return;
+  const f=d.forecast,max=Math.max(.1,...f.map(p=>p.power_high_kw??p.power_kw)),x=i=>45+i*845/Math.max(1,f.length-1),y=v=>230-v/max*210;
+  const pts=k=>f.map((p,i)=>x(i)+','+y(p[k]??p.power_kw));
+  let s=`<polygon fill="#f2a104" opacity=".2" points="${pts('power_high_kw').join(' ')} ${pts('power_low_kw').reverse().join(' ')}"/><polyline fill="none" stroke="#f2a104" stroke-width="2" points="${pts('power_kw').join(' ')}"/><path stroke="#8894b8" d="M45 230H890"/><text x="4" y="24">${max.toFixed(1)} kW</text><text x="4" y="234">0</text>`;
+  const days={};
+  f.forEach((p,i)=>{const k=pkt(p.time,{weekday:'short',day:'numeric',month:'short'});const o=days[k]??={kwh:0,peak:0,hours:0,src:new Set()};o.kwh+=p.power_kw;o.peak=Math.max(o.peak,p.power_kw);o.hours++;o.src.add(NAMES[p.source]??p.source);
+   if(i%(24*Math.ceil(d.days/8))===0)s+=`<text x="${x(i)}" y="250">${pkt(p.time,{day:'numeric',month:'short'})}</text>`});
+  $('chart').innerHTML=s;
+  // the last Pakistan-time day can hold only a few night hours, so leave it out of the daily view
+  const full=Object.entries(days).filter(([,v])=>v.hours>=12),total=f.reduce((a,p)=>a+p.power_kw,0);
+  const top=Math.max(.1,...full.map(([,v])=>v.kwh)),best=full.reduce((a,b)=>b[1].kwh>a[1].kwh?b:a,full[0]);
+  $('heroLabel').textContent=`Expected energy in ${d.city} over ${d.days} days`;
+  $('total').textContent=total.toFixed(1)+' kWh';
+  $('sources').textContent=Object.entries(d.hours_by_source).map(([k,v])=>`${NAMES[k]??k}: ${v} hours`).join(', ')+(d.complete?'':' (some hours missing)');
+  $('stats').innerHTML=stat((total/d.days).toFixed(1)+' kWh','Average per day')+stat(Math.max(...f.map(p=>p.power_kw)).toFixed(2)+' kW','Highest power')+stat(best?best[0]:'–','Best day');
+  $('daily').innerHTML=full.map(([k,v])=>`<div class="day"><small>${k}</small><b>${v.kwh.toFixed(1)}</b><small>kWh</small><div class="bar" style="width:${v.kwh/top*100}%"></div><small>${[...v.src].join(' + ')}</small></div>`).join('');
+ }catch(e){if(n===latest){$('heroLabel').textContent='No forecast: '+e.message;$('total').textContent='–';$('sources').textContent=$('chart').innerHTML=$('stats').innerHTML=$('daily').innerHTML=''}}
+}
+async function check(){
+ $('status').textContent='Checking…';
+ try{const s=await api('/system');$('status').innerHTML=Object.entries(s).map(([k,v])=>stat(`<span class="${v.ok?'ok':'bad'}">${v.ok?'✔ Working':'✘ Problem'}</span>`,`<strong>${k}</strong><br>${v.detail}`)).join('')}
+ catch(e){$('status').textContent='The API did not answer. Start the containers, then check again.'}
+}
+async function data(){
+ const fail=id=>e=>$(id).innerHTML=`<tr><td>Could not load: ${e.message}</td></tr>`;
+ api('/stats').then(s=>$('cityTable').innerHTML=table(['City','Rows','From','To'],s.cities.map(c=>[c.city,c.rows.toLocaleString(),String(c.first).slice(0,10),String(c.last).slice(0,10)]))).catch(fail('cityTable'));
+ api(`/history/${$('city').value}?limit=24&${query()}`).then(h=>$('history').innerHTML=table(['Time','Sunlight (GHI)','Temperature °C','Power kW'],h.map(r=>[pkt(r.ts,{dateStyle:'medium',timeStyle:'short'}),r.ghi,r.temp_c,r.power_kw]))).catch(fail('history'));
+ api('/model').then(m=>{if(!m.test){$('verdict').textContent='The model is not trained yet.';return}const t=m.test;
+  $('modelStats').innerHTML=stat(m.rows.toLocaleString(),'Rows used')+stat(t.test_year,'Test year')+stat(t.power_kw_for_5kw.model.mae.toFixed(2)+' kW','Model average error (5 kW)')+stat(t.power_kw_for_5kw.seasonal_average.mae.toFixed(2)+' kW','Past-average error (5 kW)');
+  $('verdict').textContent='Result: '+t.verdict}).catch(e=>$('verdict').textContent='Model results not available: '+e.message);
+ api('/formula').then(p=>$('formula').innerHTML=`<p>${p.power_kw}</p><p>Cell temperature = ${p.cell_temp}</p><p>gamma ${p.gamma}, heat_k ${p.heat_k}, base efficiency ${p.base_efficiency}. Corrected from Kaggle: ${p.corrected_from_kaggle?'yes':'no'}.</p>`).catch(e=>$('formula').textContent='Could not load: '+e.message);
+}
+function show(){
+ const p=['home','system','data','how'].includes(location.hash.slice(1))?location.hash.slice(1):'home';
+ document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===p));
+ document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+p));
+ scrollTo(0,0);
+ if(p==='system')check();
+ if(p==='data'&&$('city').value)data();
+}
+document.querySelectorAll('[data-port]').forEach(a=>{const h=location.hostname,p=a.dataset.port;
+ const host=h.endsWith('.app.github.dev')?'https://'+h.replace(/-\d+\.app/,`-${p}.app`):`http://${h}:${p}`;
+ a.href=host+(a.dataset.path||'');a.target='_blank'});
+['city','days',...ids].forEach(i=>$(i).onchange=forecast);
+$('check').onclick=check;
+addEventListener('hashchange',show);
+api('/cities').then(c=>{$('city').innerHTML=c.map(n=>`<option${n==='Lahore'?' selected':''}>${n}</option>`).join('');forecast();show()}).catch(e=>{$('heroLabel').textContent=e.message;show()});
+</script></body></html>

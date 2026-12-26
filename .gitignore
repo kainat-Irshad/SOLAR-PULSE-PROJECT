@@ -1,0 +1,8 @@
+*.env
+kaggle.json
+data/
+__pycache__/
+*.pyc
+*_old.*
+*.zip
+.env*

@@ -1,0 +1,113 @@
+apiVersion: 1
+groups:
+- orgId: 1
+  name: solarpulse
+  folder: SolarPulse
+  interval: 30s
+  rules:
+  - uid: sp-dlq
+    title: Batch in dead-letter queue
+    condition: C
+    for: 1m
+    noDataState: OK
+    data:
+    - refId: A
+      datasourceUid: prometheus
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        refId: A
+        expr: rabbitmq_queue_messages{queue="solar.dead"}
+        instant: true
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0
+  - uid: sp-workers
+    title: No healthy workers
+    condition: C
+    for: 1m
+    noDataState: OK
+    data:
+    - refId: A
+      datasourceUid: prometheus
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        refId: A
+        expr: sum(up{job="worker"}) or vector(0)
+        instant: true
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: lt
+            params:
+            - 1
+  - uid: sp-quarantine
+    title: Quarantine above 5 percent
+    condition: C
+    for: 1m
+    noDataState: OK
+    data:
+    - refId: A
+      datasourceUid: prometheus
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        refId: A
+        expr: 100*sum(solar_rejected_rows_total)/clamp_min(sum(solar_rejected_rows_total)+sum(solar_rows_total),1)
+        instant: true
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 5
+
+
+  - uid: sp-backlog
+    title: Queue backlog
+    condition: C
+    for: 1m
+    noDataState: OK
+    data:
+    - refId: A
+      datasourceUid: prometheus
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        refId: A
+        expr: rabbitmq_queue_messages{queue="solar.batches"}
+        instant: true
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 20

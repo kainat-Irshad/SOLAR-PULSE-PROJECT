@@ -1,0 +1,113 @@
+x-app: &app
+  image: solarpulse:latest
+  pull_policy: never
+  environment:
+    DATABASE_URL: postgresql://solar:${POSTGRES_PASSWORD:-solarpulse}@postgres:5432/solar
+    RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/%2F?heartbeat=600
+    PUSHGATEWAY_URL: pushgateway:9091
+    DATA_DIR: /srv/data
+    CAPACITY_KW: ${CAPACITY_KW:-5}
+    DUST_LOSS_PCT: ${DUST_LOSS_PCT:-3}
+    SHADOW_LOSS_PCT: ${SHADOW_LOSS_PCT:-0}
+    WIRING_LOSS_PCT: ${WIRING_LOSS_PCT:-2}
+  volumes:
+    - ./data:/srv/data
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: solar
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-solarpulse}
+      POSTGRES_DB: solar
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U solar -d solar"]
+      interval: 5s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    restart: unless-stopped
+    ports: ["15672:15672"]
+    volumes: ["rabbit:/var/lib/rabbitmq"]
+    hostname: rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      retries: 20
+
+  # QUALITY 1 (scaling): two copies of the worker share the RabbitMQ queue.
+  # Change `replicas` or run: docker compose up -d --scale worker=4
+  # QUALITY 2 (fault tolerance): messages are acknowledged only after the data is saved, and a
+  # crashed container is started again by `restart: unless-stopped`.
+  worker:
+    <<: *app
+    build: .
+    pull_policy: build
+    command: python -m app.worker
+    restart: unless-stopped
+    deploy:
+      replicas: 4
+    depends_on:
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+
+  # Jobs (run on demand):  docker compose run --rm ingestor | trainer | validator
+  ingestor:
+    <<: *app
+    command: python -m app.ingestor
+    profiles: ["jobs"]
+    depends_on:
+      rabbitmq: {condition: service_healthy}
+
+  trainer:
+    <<: *app
+    command: python -m app.train
+    profiles: ["jobs"]
+
+  # Kaggle check. The Kaggle key is read from the file .env
+  validator:
+    <<: *app
+    command: python -m app.kaggle_check
+    env_file: .env
+    profiles: ["jobs"]
+
+  api:
+    <<: *app
+    command: uvicorn app.api:app --host 0.0.0.0 --port 8080
+    ports: ["8080:8080"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8080/formula', timeout=3)"]
+      interval: 15s
+      retries: 5
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  pushgateway:
+    image: prom/pushgateway:v1.10.0
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    restart: unless-stopped
+    ports: ["9090:9090"]
+    volumes: ["./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    restart: unless-stopped
+    ports: ["3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+volumes:
+  pgdata:
+  rabbit:
